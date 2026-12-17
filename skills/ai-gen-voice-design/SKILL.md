@@ -1,6 +1,6 @@
 ---
 name: ai-gen-voice-design
-description: Designs a narrator voice with Gemini Voice Design and gives it a permanent voice ID (voice_...). Works from a brief (gender, age, accent, character) or from an approved recording that Gemini describes, creates several candidate voices, stress-tests each one's accent over several takes with a Gemini judge, builds a numbered listening folder, remixes the favourite if it needs adjusting, and locks the winner as a reusable voice profile for narration. Use when the user runs /ai-gen-voice-design, or asks to design, create, make or redesign a voice, get or make a voice ID for a voice, give an approved voice an ID, remix a voice, or fix an accent that drifts between sentences, even if they don't say "skill". For a real narrator's own voice (needs their consent recording) use /ai-gen-voice-clone instead.
+description: Designs a narrator voice with Gemini Voice Design and gives it a permanent voice ID (voice_...). Works from a brief (gender, age, accent, character) or from an approved recording that Gemini describes, creates several candidate voices, stress-tests each one's accent over several takes with a Gemini judge, builds a numbered listening folder, remixes the favourite if it needs adjusting, and locks the winner as a reusable voice profile for /ai-gen-narration. Use when the user runs /ai-gen-voice-design, or asks to design, create, make or redesign a voice, get or make a voice ID for a voice, give an approved voice an ID, remix a voice, or fix an accent that drifts between sentences, even if they don't say "skill". For a real narrator's own voice (needs their consent recording) use /ai-gen-voice-clone instead.
 ---
 
 # AI voice design (Gemini Voice Design → voice ID)
@@ -14,7 +14,7 @@ A designed voice is a stored voice with its own permanent ID (`voice_...`). The 
 - A Gemini API key in the environment as `GEMINI_API_KEY`. Never write the key into a file, a profile or a commit.
 - `ffmpeg` on the PATH.
 - A working folder for the project, e.g. `<project>/voice_design/`. Keep in it `designed_voices.json` (every ID made, with its description and expiry), `audition/` (the clips) and `audition_results.json` (the scores).
-- A `profiles/` folder where locked voices are saved as JSON, for your narration step to read.
+- A `profiles/` folder where locked voices are saved as JSON, for `/ai-gen-narration` to read.
 
 The steps below name the operations a small helper script would carry out (`describe`, `create`, `audition`, `listen`, `lock`, `delete`). If no such script exists yet, do each step directly against the Gemini API. The steps say what goes in and what comes out.
 
@@ -94,7 +94,7 @@ Save `profiles/<name>.json` with: type `designed`, the voice ID, model `gemini-3
 
 **Keep the style to one short delivery line, and never describe the accent in it.** The accent is in the voice. The docs say: "put permanent vocal traits in Voice design, not style".
 
-Then render the first section of the script for sign-off, both one sentence per call and one paragraph per call. On the past project, rendering one sentence per call with the designed voice was chosen, and the full narration (408 sentences) came back with 1 flagged clip.
+Then render the first section of the script with `/ai-gen-narration` for sign-off, both one sentence per call and one paragraph per call. On the past project, rendering one sentence per call with the designed voice was chosen, and the full narration (408 sentences) came back with 1 flagged clip.
 
 ## Report
 

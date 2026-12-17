@@ -7,7 +7,7 @@ description: Makes a voice ID (voice_...) from a real narrator's own voice with 
 
 A clone (Google calls it a "replicated" voice) is a stored voice made from 10–30 s of a real person's speech, plus that person reading Google's consent sentence. It returns one `voice_...` ID per model.
 
-This skill only makes and saves the ID. Voicing the narration with it (an audio tour, an audiobook, a course) is a separate step.
+This skill only makes and saves the ID. To voice the narration with it (an audio tour, an audiobook, a course), use `/ai-gen-narration`.
 
 **Why bother:** a narrator records a short sample once, and later fixes, pick-ups, new chapters or updated sections come out in their own voice, without booking them for another session.
 
@@ -97,4 +97,4 @@ Report:
 - each model's voice ID and expiry date;
 - the clips used (reference and consent, with their times).
 
-Then voice the narration with the clone. Note the speaker, the profile name, the IDs and the date of consent wherever you keep project records.
+Then voice the narration with the clone using `/ai-gen-narration`. Note the speaker, the profile name, the IDs and the date of consent wherever you keep project records.
