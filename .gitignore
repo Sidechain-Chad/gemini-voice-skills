@@ -1,0 +1,17 @@
+# Secrets
+.env
+.env.*
+*.key
+
+# Voice profiles, clone audio and consent recordings: never publish
+profiles/
+*.wav
+*.m4a
+*.mp3
+*.aiff
+*.flac
+
+# Clutter
+__pycache__/
+*.bak*
+.DS_Store
