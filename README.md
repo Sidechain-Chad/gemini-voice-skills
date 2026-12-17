@@ -59,3 +59,7 @@ Each skill names the operations a small helper script would run (`create`, `audi
 Cloning is only for **a real person's own voice, with their explicit consent**. That means consent for how the clone will be used, *and* Google's own spoken consent sentence. The clone skill stops if consent isn't confirmed. It refuses audio that has passed through another voice or AI service, and it never edits a consent recording to get it past Google's check.
 
 Keep your `profiles/` folder (voice IDs, clone audio, consent recordings) **out of version control**. The included `.gitignore` excludes it.
+
+## License
+
+[MIT](LICENSE)
