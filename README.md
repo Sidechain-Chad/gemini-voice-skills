@@ -52,11 +52,16 @@ Then in Claude Code run `/ai-gen-voice-design`, `/ai-gen-voice-clone` or `/ai-ge
   Never commit your key. The skills only ever read it from the environment.
 - **ffmpeg** (`brew install ffmpeg` on macOS).
 - For narration with a built-in voice, access to a Pro TTS model.
-- **Python 3** (with numpy, for level and pace measurements) if you build or use a helper script (see below).
+- **Python 3.10+** with numpy, and `curl`. **Node.js 18+** only for the optional Gemini Live path.
 
-### About helper scripts
+### Set up the tools
 
-Each skill names the operations a small helper script would run (`create`, `audition`, `lock`, `clone`, `parse`, `generate`, `cohesion` and so on), and says what each takes in and gives back. No script is included in this repository. Claude can do each step directly against the Gemini API, or you can ask it to write a helper script for your setup from the skill.
+The scripts the skills run are in [`tools/`](tools/README.md). After cloning, tell the skills where they are and install the one Python package:
+
+```bash
+echo 'export GEMINI_VOICE_TOOLS="$HOME/gemini-voice-skills/tools"' >> ~/.zshrc   # adjust the path
+pip install -r gemini-voice-skills/tools/requirements.txt
+```
 
 ## Consent and ethics
 

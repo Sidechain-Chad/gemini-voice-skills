@@ -15,7 +15,7 @@ Turns a script into finished narration: one clean, level-matched WAV per section
 - `ffmpeg` on the PATH, and Python 3 with numpy for level and pace measurements.
 - A project folder with the script and a `narration/` working folder. Voice profiles (JSON) come from `/ai-gen-voice-design` or `/ai-gen-voice-clone`, or are saved in step 3 here.
 
-The steps name the operations a small helper script would carry out (`parse`, `audition`, `generate`, `cohesion`, `verify`). If no such script exists yet, do each step directly with the Gemini API and ffmpeg. The steps say what goes in and what comes out. Keep a cache of every take (audio + transcript + verdict) so re-runs only pay for the clips that change.
+The scripts are in this repository's `tools/` folder. Set `GEMINI_VOICE_TOOLS` to that folder (e.g. `export GEMINI_VOICE_TOOLS=~/gemini-voice-skills/tools`) and install the Python needs once with `pip install -r "$GEMINI_VOICE_TOOLS/requirements.txt"`. Saved profiles go to `$GEMINI_VOICE_TOOLS/profiles/` unless `GEMINI_VOICE_PROFILES` points elsewhere. Below, `NR` means `python3 "$GEMINI_VOICE_TOOLS/narrate.py"`. Every take (audio, transcript, verdict) is cached in `<narration dir>/.cache/`, so re-runs only pay for the clips that change.
 
 ## 0. Pick the model (every run)
 
@@ -24,17 +24,23 @@ The steps name the operations a small helper script would carry out (`parse`, `a
 | A saved **voice ID** (designed or cloned) | `gemini-3.8-flash-tts` | Only 3.8 Flash TTS plays designed and cloned voices. With a clone, Flash plus this recipe gave a stable 32-section narration and beat `gemini-4-live` (which read its instructions aloud, left a 57 s silence, and skipped and repeated words) |
 | A **built-in** voice (Kore, Charon…) | The newest Pro TTS model | In an A/B test with a built-in voice, 3.8 Flash TTS read whole paragraphs twice on 4 of 12 clips, and Pro passed every clip |
 
-List the available models each run. If a newer model shows up for your voice type, render section 1 with both, compare the QC results (retakes, flags), and ask the user to listen to both. Keep the winner, and note the loser with the date and reason so it isn't re-tested.
+Run `NR models` each run; it flags any Pro TTS model newer than the default. If a newer model shows up for your voice type, render section 1 with both (`NR generate <dir> --only 1 --model <new> --tag AB_new` and `--tag AB_current`), compare the QC results (retakes, flags), and ask the user to listen to both. Keep the winner (set `TTS_MODEL` in `narrate.py`), and add the loser to `TESTED` with the date and reason so it isn't re-tested.
 
 ## 1. Parse the script
 
-Split the script into **sections** (one output file each) and **units** (one TTS call each):
+```
+NR parse "<script.md | script.txt | script.html>" --out "<narration dir>" --title "<project>" [--profile "<name>"]
+```
+
+In a text or Markdown script, start each section with a heading line (`# Name`, `## Name` or `1. Name`) and separate paragraphs with a blank line. In HTML, use `<h1>` per section, `<p>` per sentence and `<break time='2s' />` for pauses.
+
+The parser splits the script into **sections** (one output file each) and **units** (one TTS call each):
 - **Unit = one paragraph.** Split paragraphs over about 90 words at a sentence boundary.
 - **Pauses are real silence inserted afterwards; never ask the model to pause.** Support simple markers in the script, e.g. `::` for 2 s and `[N sec pause]` for N s.
 - **Flag bracketed text** (stage directions, notes) that would otherwise be spoken, and show it to the user.
 - For each unit, keep `script_text` (the original) and `text` (what is sent to the model). They differ only where a spoken form is needed (see step 4c).
 
-Write the result to `narration.json` and show the user a table: sections, words, units, pauses, and any flags.
+It writes `narration.json` and prints a table to show the user: sections, words, units, pauses, and any flags.
 
 ## 2. Choose the voice
 
@@ -46,7 +52,11 @@ Write the result to `narration.json` and show the user a table: sections, words,
 
 **Auditioning built-in voices.** Ask everything in one question round: gender (or both), accent (preset or free text, e.g. "French who has lived in London"), strength (subtle · moderate · strong), and the user's own direction (age, warmth, pace, what to avoid, words to say a certain way). Pass their direction through in their own words.
 
-Render four voices reading the script's opening (about 20 s each). Good tour-narrator starting points: female Sulafat, Kore, Vindemiatrix, Gacrux; male Charon, Orus, Sadaltager, Iapetus. Swap in others if the direction suggests a different character. Open the folder for the user, and list the files with a one-word character for each voice.
+Render four voices reading the script's opening (about 20 s each):
+```
+NR audition --dir "<narration dir>" --gender <female|male> --accent <preset or "free text"> --strength <subtle|moderate|strong> --notes "<their words>" --label v1 [--voices A,B,C,D]
+```
+Presets: `british`, `american`, `irish`, `scottish`, `australian`, `south-african`, `it-uk`, `french-uk`, `spanish-uk`; `NR voices` lists every built-in voice with its character word. Good tour-narrator starting points: female Sulafat, Kore, Vindemiatrix, Gacrux; male Charon, Orus, Sadaltager, Iapetus. Swap in others if the direction suggests a different character. Open the folder for the user, and list the files with a one-word character for each voice.
 
 Then let the user pick one or refine. Turn their feedback into the next round:
 
@@ -65,19 +75,27 @@ Run refinement rounds with only the shortlisted voices and a new label each time
 
 ## 3. Save the profile and lock it in
 
-Save the chosen voice as a profile: voice name or voice ID, model, the style line, temperature and seed. Re-parse the script with it, so every unit uses the same settings.
+Save the chosen voice as a profile (voice, model, style line, temperature, seed), then re-parse the script with it so every unit uses the same settings:
+```
+NR profile save --from "<narration dir>/Auditions/<label>_profile.json" --voice <Voice> --name "<name>"
+NR parse "<script>" --out "<narration dir>" --title "<project>" --profile "<name>" --force
+```
+Profiles from `/ai-gen-voice-design` or `/ai-gen-voice-clone` are used the same way with `--profile`.
 
 **Keep the style to one short line.** Google warns that long style blocks are "the most common cause of voice drift". With a voice ID, never describe the accent in the style, because the voice carries it.
 
 ## 4. Generate
 
-Render **section 1 first** and ask the user to listen before the whole script is spent.
+Render **section 1 first** (`NR generate "<narration dir>" --only 1`) and ask the user to listen before the whole script is spent.
 
 With a clone, expect some single-word "substituted" flags. A clone copies the narrator's own English, including dropped endings ("life" for "lives", "attack" for "attacked") and the way they say names. Ask the user whether those are acceptable rather than retaking forever.
 
 ### 4a. Full run, iterating per paragraph
 
-Render every unit in parallel (about 6 workers), with up to 8 takes per paragraph. That's about 15 minutes for 175 clips. Run it in the background with a log.
+Render every unit in parallel, with up to 8 takes per paragraph. That's about 15 minutes for 175 clips. Run it in the background with a log:
+```
+NR generate "<narration dir>" --workers 6 --attempts 8 > "<narration dir>/generate.log" 2>&1
+```
 
 **The check (every take):** a fast Gemini model (e.g. `gemini-3.8-flash`) transcribes the clip, and you compare the transcript with `text`. Retake with a new seed on any of:
 - skipped, added, repeated, substituted or garbled words;
@@ -95,6 +113,10 @@ Measure pace in syllables, not words per minute: a clean take of a sentence full
 ### 4b. Cohesion pass
 
 Run this once every clip passes:
+```
+python3 "$GEMINI_VOICE_TOOLS/cohesion.py" "<narration dir>" --attempts <N> --reject [--reference <approved.wav>]
+NR generate "<narration dir>" --attempts <N+2>      # new takes for the clips it marked
+```
 - **Measure** each clip's pace (syllables/s) and brightness against the project median.
 - **Listen:** Gemini listens to every section next to the reference voice (the clone's own clip, or an approved reference for a designed or built-in voice), and names any clip that stands out in voice, accent, energy, pace, or mic and room sound.
 - **Retake** the clearly flagged clips with 2 more takes allowed. Run at most two rounds.
@@ -103,11 +125,13 @@ Run this once every clip passes:
 ### 4c. Stricter ear: confirm, then retake
 
 The fast check is lenient. When a stricter pass flags words (a Pro model listening to a whole section, or the user), **confirm before you act**:
-- Transcribe the kept take 2× with a Pro model and 2× with a Flash model, with a prompt that **never names the expected word**.
+- `python3 "$GEMINI_VOICE_TOOLS/verify_clips.py" "<narration dir>" 22.3:shade 26.3:They're --attempts <N>` transcribes the kept take 2× with a Pro model and 2× with a Flash model, with a prompt that **never names the expected word**.
 - Treat a misread as real only when both Pro runs hear it, or when Pro and Flash agree.
 - On one project, 21 of 30 whole-section Pro claims were false ("hit"/"hid", "novels"/"nobles", "end"/"pause"). A prompt that named the expected word wrongly "confirmed" that the clip was right.
 
-For AI narration the script is right, so retake every confirmed misread with the Pro model as the check, then confirm the new take the same way.
+For AI narration the script is right, so retake every confirmed misread: mark the kept take's cache JSON with an issue, run `NR generate "<narration dir>" --attempts <N> --check-model gemini-3.1-pro-preview`, then confirm the new take with `verify_clips.py`.
+
+**Accent gate (optional):** if the accent still drifts on a voice, `NR generate … --judge-ref <approved.wav> --judge-accent "<label>"` makes every passing take also pass a Gemini 4 accent judge (`accent_judge.py`).
 - **Roman numerals and similar:** the model reads "Alfonso XIII" as "the thirteen". Put the spoken form in that unit's `text` ("Alfonso the Thirteenth") and keep the original in `script_text`. Redo this edit after any re-parse.
 - **A name a cloned narrator says their own way:** respelling it usually makes things worse. Keep the take that matches the narrator's delivery and leave a note for the user's ear.
 - Accent and pronunciation preferences (Genoa, cholera, frigate) aren't misreads. Leave those to the user's ear.

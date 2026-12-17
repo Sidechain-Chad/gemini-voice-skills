@@ -18,7 +18,7 @@ This skill only makes and saves the ID. To voice the narration with it (an audio
 - A project folder per narrator, e.g. `<Narrator> - <Project>/`, with `Raw Audio/` (everything the narrator sent, untouched) next to the script.
 - A `profiles/` folder where clones are saved as JSON, with the clips in `profiles/clones/<Full_Name>/`.
 
-The steps below name the operations a small helper script would carry out (`profile list`, `check`, `clone`). If no such script exists yet, do each step directly with ffmpeg and the Gemini API. The steps say what goes in and what comes out.
+The scripts are in this repository's `tools/` folder. Set `GEMINI_VOICE_TOOLS` to that folder (e.g. `export GEMINI_VOICE_TOOLS=~/gemini-voice-skills/tools`) and install the Python needs once with `pip install -r "$GEMINI_VOICE_TOOLS/requirements.txt"`. Saved profiles go to `$GEMINI_VOICE_TOOLS/profiles/` unless `GEMINI_VOICE_PROFILES` points elsewhere. Below, `NR` means `python3 "$GEMINI_VOICE_TOOLS/narrate.py"`.
 
 **Never publish a clone folder.** It holds a real person's voice and consent recording. Keep `profiles/` out of any public repository.
 
@@ -32,7 +32,7 @@ The steps below name the operations a small helper script would carry out (`prof
 
 ## 1. Is there a saved clone?
 
-List the profiles. If the narrator already has a clone, read its JSON and check `expires`.
+Run `NR profile list`; clones show as `CLONE of <speaker>`. If the narrator already has a clone, read its JSON and check `expires`.
 - **Still valid:** go to step 5.
 - **Expired, or generation reports the voice as missing:** the narrator needs a new consent recording (step 2).
 
@@ -58,10 +58,10 @@ A request template to adapt:
 
 ## 3. Check the file
 
-Save the file into `Raw Audio/` with its name unchanged, then check it:
+Save the file into `Raw Audio/` with its name unchanged, then run `python3 "$GEMINI_VOICE_TOOLS/clone_check.py" "<file>"`. It reports:
 - **Tags and length (ffprobe).** **Refuse** a file with fish.audio, ElevenLabs, C2PA or similar markers, because the consent has to be an authentic recording of the speaker. Google refused a fish.audio-tagged "consent" in testing. Never create, edit or "fix" a consent recording, and never EQ or process audio to get it past Google's check.
 - **Pauses** (ffmpeg `silencedetect`) and a **timed Gemini transcript**.
-- **Consent:** is the sentence there word for word, and at what start and end times? If it isn't word for word, go back to step 2 for a new take.
+- **Consent:** is the sentence there word for word, and at what start and end times (printed as `--consent-start/--consent-end`)? If it isn't word for word, go back to step 2 for a new take.
 - **Reference options:** up to five pause-to-pause stretches of 20–30 s after the consent, with their text. Pick one with no stumbles, false starts, laughs or background noise, and prefer one that sounds like the narrator's normal delivery.
 
 Before cloning, cut both clips and listen to them (or have Gemini transcribe each cut):
@@ -73,7 +73,7 @@ ffmpeg -v error -ss <s> -to <e> -i "<file>" -ac 1 ref_check.wav
 
 ## 4. Create and save the clone
 
-`clone --name "<Full Name>" --source <reference file> --source-start <s> --source-end <e> --consent <untouched original> --consent-start <s> --consent-end <e>`
+`NR clone --name "<Full Name>" --label <First> --source <reference file> --source-start <s> --source-end <e> --consent <untouched original> --consent-start <s> --consent-end <e>`
 
 - Convert both clips to 24 kHz mono WAV in `profiles/clones/<Full_Name>/`.
 - Create a stored voice on every model you use (3.8 Flash TTS, and Gemini 4 Live if your tier allows it).
@@ -88,7 +88,7 @@ ffmpeg -v error -ss <s> -to <e> -i "<file>" -ac 1 ref_check.wav
 - `used_on`: `[ "<project name>" ]`
 - Copy the untouched original into the clone folder as `original_recording_<date>.<ext>`, so the record of consent sits next to the voice.
 
-**Adding a model to an existing clone:** back up the profile first, create the voice on the new model from the same clips, then merge the old `voices` and `expires` entries back in.
+**Adding a model to an existing clone:** `clone` rewrites the whole profile, so back it up first. Run `NR clone … --models <new model>` with the same clips and `--name`, then merge the old `voices` and `expires` entries back in.
 
 ## 5. Hand over
 

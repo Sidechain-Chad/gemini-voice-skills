@@ -16,7 +16,7 @@ A designed voice is a stored voice with its own permanent ID (`voice_...`). The 
 - A working folder for the project, e.g. `<project>/voice_design/`. Keep in it `designed_voices.json` (every ID made, with its description and expiry), `audition/` (the clips) and `audition_results.json` (the scores).
 - A `profiles/` folder where locked voices are saved as JSON, for `/ai-gen-narration` to read.
 
-The steps below name the operations a small helper script would carry out (`describe`, `create`, `audition`, `listen`, `lock`, `delete`). If no such script exists yet, do each step directly against the Gemini API. The steps say what goes in and what comes out.
+The scripts are in this repository's `tools/` folder. Set `GEMINI_VOICE_TOOLS` to that folder (e.g. `export GEMINI_VOICE_TOOLS=~/gemini-voice-skills/tools`) and install the Python needs once with `pip install -r "$GEMINI_VOICE_TOOLS/requirements.txt"`. Saved profiles go to `$GEMINI_VOICE_TOOLS/profiles/` unless `GEMINI_VOICE_PROFILES` points elsewhere. Below, `VD` means `python3 "$GEMINI_VOICE_TOOLS/voice_design.py"`, and every command takes the design folder as its first argument.
 
 ## Facts to know before starting (Google docs + tests, Dec 2026)
 
@@ -25,7 +25,7 @@ The steps below name the operations a small helper script would carry out (`desc
 - **Design isn't repeatable.** Every create call makes a new, different voice. The ID *is* the voice, so make several and pick one.
 - **Remixes keep the base voice's accent.** Kore's native accent is General American, so Kore-based designs with another accent kept slipping into American (best score 13/18). Designs made from a description alone held the accent better.
 - **Cloned voices can't be remixed** (403 "Editing or remixing a replicated base_voice is currently disabled").
-- **Limits:** a project can store 200 voices, shared with clones. A voice expires 1 year after its last use, and every render renews it. Delete rejected candidates when a project is done.
+- **Limits:** a project can store 200 voices, shared with clones. A voice expires 1 year after its last use, and every render renews it. Delete rejected candidates when a project is done (`VD delete <voice_id>`).
 - **Check the built-in catalogue first.** It has about 490 locale voices: British regions, American, Canadian, Australian, and native-language voices. If the accent you need is already there (as a native accent, not a second-language one), you may not need a design.
 
 ## 1. Brief (one question round)
@@ -42,7 +42,7 @@ Choose the judge's **target accent label** to match, e.g. `"Italian speaker of E
 
 ## 2. Describe (only when starting from a recording)
 
-`describe <approved.wav>`: send the recording to Gemini 4 and ask for a 1–2 sentence voice description, the accent details it hears, the pitch and the pace.
+`VD describe <approved.wav> --dir <design dir>`: Gemini 4 listens to the recording and writes a 1–2 sentence voice description, the accent details it hears, the pitch and the pace.
 
 **Then rewrite it with the target accent first.** In one test, Gemini's faithful description ("light Italian accent featuring British RP influences") designed British voices: only 1 and 3 of 18 takes came out Italian. The "Italian first" rewrite held the accent (9 and 11 of 18) and became the chosen voice.
 
@@ -56,21 +56,21 @@ Choose the judge's **target accent label** to match, e.g. `"Italian speaker of E
 
 ## 4. Create candidates
 
-`create --label R1 --input "<description>" --count 4 --gender female [--language-code en-GB]`
+`VD create <design dir> --label R1 --input "<description>" --count 4 --gender female [--language-code en-GB]`
 
 Make 2 description variants × 2 voices each, and label each round `R1_`, `R2_` and so on. For each voice, keep its `voice_...` ID and save Google's preview clip as `audition/<label>__preview.wav`. Write every ID, description and expiry date to `designed_voices.json`.
 
 ## 5. Audition and stress-test
 
-`audition --prefix R1 --script <script> --accent "<target label>" --reference <approved.wav>`
+`VD audition <design dir> --prefix R1 --script <narration dir>/narration.json --accent "<target label>" --reference <approved.wav>`
 
-- Each candidate reads the opening of the script (about 4 sentences), plus 6 stress sentences × 3 takes. Spread the stress sentences over the script. On a re-render, use the sentences that drifted last time.
+- The script is parsed first with `narrate.py parse` (see `/ai-gen-narration`). Each candidate reads the opening of the script (about 4 sentences), plus 6 stress sentences × 3 takes. By default the stress sentences are spread over the script; on a re-render, pass the ones that drifted last time with `--stress 2.4,21.18,…` (section.unit).
 - Gemini 4 judges every take: which accent it hears, and how close the take is to the reference. Print the result as "on target N/18" and save it to `audition_results.json`. Build `audition/LISTEN_<label>.wav` from the opening plus one take of each stress sentence.
 - **Calibrate before you trust a score.** The judge often hears a light accent as British or American. In one test, the client-approved reference's own sentences scored only about 66% "Italian", so about 12/18 *was* the approved strength. 18/18 usually means a stronger accent, not a better voice. A "same voice" similarity score (about 4/10 for every designed voice against the reference) did not match the human ear, so don't choose by it.
 
 ## 6. Listening folder (the user picks by ear)
 
-`listen --name "<Project> voice - LISTEN" --reference <approved.wav>`
+`VD listen <design dir> --name "<Project> voice - LISTEN" --reference <approved.wav> [--green R4_] [--out <parent folder>]`
 
 Build one folder, e.g. on the Desktop:
 - `00 APPROVED reference…` first;
@@ -82,17 +82,19 @@ Use hard links so the folder takes no extra space. Open the folder for the user 
 
 If the user says "close, but …", remix from the favourite's own ID and describe only the **change**, one or two traits per step:
 
-`create --label R5 --base-voice voice_<favourite> --input "Slightly lower pitch; keep everything else." --count 2`
+`VD create <design dir> --label R5 --base-voice voice_<favourite> --input "Slightly lower pitch; keep everything else." --count 2`
 
 Then audition (step 5) and listen (step 6) again. Each remix gets a new ID.
 
 ## 8. Lock it in
 
-`lock --label <label> --name "<Project> <Name> - designed (3.8)" [--style "<one short line>"]`
+`VD lock <design dir> --label <label> --name "<Project> <Name> - designed (3.8)" [--style "<one short line>"]`
 
 Save `profiles/<name>.json` with: type `designed`, the voice ID, model `gemini-3.8-flash-tts`, its expiry, and a short style line.
 
 **Keep the style to one short delivery line, and never describe the accent in it.** The accent is in the voice. The docs say: "put permanent vocal traits in Voice design, not style".
+
+To use a voice ID made elsewhere on the same Google project: `VD import voice_... --name "<profile name>"`.
 
 Then render the first section of the script with `/ai-gen-narration` for sign-off, both one sentence per call and one paragraph per call. On the past project, rendering one sentence per call with the designed voice was chosen, and the full narration (408 sentences) came back with 1 flagged clip.
 
